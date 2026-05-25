@@ -1,3 +1,6 @@
 node_modules/
 vendor/
+supabase/
+output/
+.DS_Store
 *.tgz

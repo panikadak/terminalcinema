@@ -18,6 +18,9 @@ const QUADRANTS = [
   "▟",
   "█"
 ];
+const CANVAS_STYLE = "\u001B[40m\u001B[97m";
+const STANDARD_BLACK_BG = "\u001B[40m";
+const RESET_TO_CANVAS = "\u001B[0m\u001B[40m\u001B[97m";
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -49,12 +52,68 @@ function formatElapsed(seconds) {
   return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 
-function buildAnsiColor(mode, [r, g, b]) {
+function rgbToAnsi256([r, g, b]) {
+  if (r === g && g === b) {
+    if (r < 8) {
+      return 16;
+    }
+
+    if (r > 248) {
+      return 231;
+    }
+
+    return Math.round((((r - 8) / 247) * 24)) + 232;
+  }
+
+  const red = Math.round((r / 255) * 5);
+  const green = Math.round((g / 255) * 5);
+  const blue = Math.round((b / 255) * 5);
+  return 16 + (36 * red) + (6 * green) + blue;
+}
+
+function supportsTrueColor() {
+  const term = process.env.TERM || "";
+  const colorTerm = process.env.COLORTERM || "";
+  const termProgram = process.env.TERM_PROGRAM || "";
+  const forceColor = process.env.FORCE_COLOR;
+
+  if (forceColor === "0" || "NO_COLOR" in process.env) {
+    return false;
+  }
+
+  if (/truecolor|24bit/i.test(term) || /truecolor|24bit/i.test(colorTerm)) {
+    return true;
+  }
+
+  if (process.env.WT_SESSION) {
+    return true;
+  }
+
+  return [
+    "iTerm.app",
+    "vscode",
+    "WarpTerminal",
+    "WezTerm",
+    "Hyper",
+    "ghostty",
+    "JetBrains-JediTerm"
+  ].includes(termProgram);
+}
+
+function resolveColorMode() {
+  return supportsTrueColor() ? "truecolor" : "ansi256";
+}
+
+function buildAnsiColor(mode, [r, g, b], colorMode = "truecolor") {
+  if (colorMode === "ansi256") {
+    return `\u001B[${mode};5;${rgbToAnsi256([r, g, b])}m`;
+  }
+
   return `\u001B[${mode};2;${r};${g};${b}m`;
 }
 
-function buildStatusLine(text, width) {
-  return `\u001B[48;2;0;0;0m\u001B[38;2;255;255;255m${padStatus(truncate(text, width), width)}\u001B[0m`;
+function buildStatusLine(text, width, colorMode) {
+  return `${STANDARD_BLACK_BG}${buildAnsiColor(38, [255, 255, 255], colorMode)}${padStatus(truncate(text, width), width)}${RESET_TO_CANVAS}`;
 }
 
 function squaredDistance(left, right) {
@@ -132,6 +191,7 @@ export class TerminalRenderer {
     this.title = title;
     this.fps = fps;
     this.paletteMode = paletteMode;
+    this.colorMode = resolveColorMode();
     this.showStatus = showStatus;
     this.columns = clamp(columns || 80, 20, 240);
     this.rows = clamp(rows || 24, 8, 120);
@@ -143,7 +203,7 @@ export class TerminalRenderer {
   }
 
   enter() {
-    safeWrite("\u001B[?1049h\u001B[2J\u001B[H\u001B[?25l");
+    safeWrite(`\u001B[?1049h${CANVAS_STYLE}\u001B[2J\u001B[H\u001B[?25l`);
   }
 
   leave() {
@@ -155,7 +215,7 @@ export class TerminalRenderer {
       return;
     }
 
-    safeWrite(`\u001B[${this.rows};1H${buildStatusLine(text, this.columns)}`);
+    safeWrite(`\u001B[${this.rows};1H${buildStatusLine(text, this.columns, this.colorMode)}`);
   }
 
   getFrameSize() {
@@ -170,15 +230,15 @@ export class TerminalRenderer {
   }
 
   render(frame) {
-    let output = "\u001B[H";
+    let output = `\u001B[H${CANVAS_STYLE}`;
     let activeForeground = "";
     let activeBackground = "";
 
     for (let y = 0; y < this.pixelHeight; y += 2) {
       for (let x = 0; x < this.pixelWidth; x += 2) {
         const cell = this.#cellFor(frame, x, y);
-        const foreground = buildAnsiColor(38, cell.fg);
-        const background = buildAnsiColor(48, cell.bg);
+        const foreground = buildAnsiColor(38, cell.fg, this.colorMode);
+        const background = buildAnsiColor(48, cell.bg, this.colorMode);
 
         if (background !== activeBackground) {
           output += background;
@@ -193,7 +253,7 @@ export class TerminalRenderer {
         output += cell.char;
       }
 
-      output += "\u001B[0m";
+      output += RESET_TO_CANVAS;
       activeForeground = "";
       activeBackground = "";
       output += "\n";
@@ -201,7 +261,7 @@ export class TerminalRenderer {
 
     if (this.showStatus) {
       const elapsed = formatElapsed(Math.floor(this.frameCount / this.fps));
-      output += buildStatusLine(` BAES // ${this.title} // ${elapsed} // q to quit `, this.columns);
+      output += buildStatusLine(` BAES // ${this.title} // ${elapsed} // q to quit `, this.columns, this.colorMode);
     }
 
     safeWrite(output);

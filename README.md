@@ -1,80 +1,73 @@
-# terminalcinema
+# Terminal Cinema
 
-`npx terminalcinema` opens a small terminal film selector, then streams the selected YouTube video straight into the terminal as a PETSCII mosaic with colors sampled from the video itself.
+Terminal Cinema turns your terminal into a tiny theater.
 
-## Quick start
+Run one command, pick a film, and watch it stream as a colorful PETSCII-style mosaic with sound. No app store, no browser tab, no setup flow. Just a terminal, a film list, and the glow of ASCII frames.
 
 ```bash
 npx terminalcinema
 ```
 
-Available films:
+## By Bario Entertainment System
 
-- `Vitalik: An Ethereum Story`
-- `Metropolis (1927)`
+Terminal Cinema is brought to you by Bario Entertainment System.
 
-Direct commands:
+Bario Entertainment System is the onchain entertainment layer of Base: a culture and product ecosystem for players, creators, collectors, games, digital cartridges, AI experiments, and community-owned worlds. BAES keeps exploring what entertainment can become when it is built in public, owned by its participants, and shared across the internet.
+
+Terminal Cinema is one of those experiments: classic and culture-defining films reimagined for the command line. The terminal becomes the theater.
+
+## How It Works
+
+Open Terminal and run:
+
+```bash
+npx terminalcinema
+```
+
+You will see the `$BAES` intro, then a film selector. Use the number keys or arrow keys to choose a film. Terminal Cinema pulls from the live BAES film catalog, with a small built-in fallback list if the catalog is temporarily unreachable.
+
+## Controls
+
+- `1-9` selects a film from the menu
+- `up/down` moves through the menu
+- `enter` starts the selected film
+- `q` quits
+- `Ctrl+C` quits
+
+## Direct Play
+
+If you already know the film slug, you can jump straight in:
 
 ```bash
 npx terminalcinema ethereum
 npx terminalcinema metropolis
 ```
 
-Controls:
-
-- `q` quits playback
-- `Ctrl+C` quits playback
-
-Audio:
-
-- audio playback is on by default
-- on macOS it uses the bundled `ffmpeg` binary with `AudioToolbox`
-- on Linux and Windows it falls back to `ffplay` when available
-- use `--mute` if you want silent playback
-
-## Options
-
-```bash
-npx terminalcinema --duration 45 --hold
-npx terminalcinema --audio-delay-ms 1400
-npx terminalcinema ethereum --palette c64
-```
-
-- `--fps <number>` sets target frame rate
-- `--mute` disables audio playback
-- `--audio-delay-ms <n>` delays video start to line up with late-starting audio; default is backend-dependent
-- `--duration <secs>` stops after N seconds
-- `--hold` waits for a keypress before restoring the terminal
-- `--palette <video|c64>` switches between video-aligned color and the older C64 palette
-- `--width <cols>` forces render width in terminal columns
-- `--height <rows>` forces render height in terminal rows
-- `--no-status` hides the bottom status bar
-- `--no-intro` skips the `$BAES` startup splash
-- `--intro-only` shows the `$BAES` startup splash and exits after a keypress
-
-## Extra command
-
-There is also a generic fallback if you want to test a different public YouTube URL:
+You can also play a public YouTube URL directly:
 
 ```bash
 npx terminalcinema play <youtube-url>
 ```
 
-## Packaging notes
-
-The first install fetches two binaries:
-
-- `yt-dlp` for YouTube extraction
-- `ffmpeg` via `ffmpeg-static` for frame decoding
-
-After that, the `terminalcinema` CLI streams the video through `yt-dlp`, pipes it into `ffmpeg`, and renders each frame into PETSCII blocks with either video-sampled ANSI color or a C64 fallback palette.
-
-## Publishing
-
-The package is configured for direct public publish. Publish with:
+## Options
 
 ```bash
-npm publish
+npx terminalcinema --mute
+npx terminalcinema --fps auto
+npx terminalcinema --fps 16
+npx terminalcinema --palette c64
+npx terminalcinema --duration 45 --hold
 ```
 
-Since `publishConfig.access` is already set to `public`, you do not need to add `--access=public` every time.
+- `--mute` disables audio
+- `--fps <number|auto>` changes the frame rate. `auto` picks a higher default on smaller terminals and backs off on larger ones
+- `--palette <video|c64>` switches the color style
+- `--duration <secs>` stops after a fixed number of seconds
+- `--hold` keeps the final frame on screen until a keypress
+- `--no-intro` skips the `$BAES` intro
+
+## Notes
+
+The first run may download the small playback tools Terminal Cinema needs. On mainstream macOS, Windows, and Linux desktops, Terminal Cinema fetches a native `yt-dlp` binary automatically, so Python is not required.
+
+If you are on an uncommon platform that does not have a native `yt-dlp` release, Terminal Cinema falls back to the Python-based `yt-dlp` build, which needs Python 3.10+.

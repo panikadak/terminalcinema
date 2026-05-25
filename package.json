@@ -1,6 +1,6 @@
 {
   "name": "terminalcinema",
-  "version": "0.1.1",
+  "version": "0.1.7",
   "description": "Stream BAES cinema into your terminal as a PETSCII-style YouTube experience.",
   "type": "module",
   "bin": {

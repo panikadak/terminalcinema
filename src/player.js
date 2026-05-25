@@ -7,6 +7,7 @@ import { TerminalRenderer } from "./renderer.js";
 import { getVideoMetadata, createMediaStream } from "./yt-dlp.js";
 
 const FRAME_SCHEDULE_EPSILON_MS = 2;
+const AUDIO_STARTUP_TIMEOUT_MS = 1500;
 
 function buildFfmpegArgs({ fps, width, height, duration, audioEnabled }) {
   const args = [
@@ -103,21 +104,22 @@ export async function playYoutube(url, {
   label = "clip",
   audio = true,
   audioDelayMs,
-  fps = 8,
+  fps = 12,
   duration = 0,
   hold = false,
   palette = "video",
   width,
   height,
-  showStatus = true
+  showStatus = true,
+  manageScreen = true,
+  manageInput = true
 } = {}) {
   if (!process.stdout.isTTY) {
     throw new Error("This command needs a real TTY terminal.");
   }
 
-  const metadata = await getVideoMetadata(url);
   const renderer = new TerminalRenderer({
-    title: metadata.title || label,
+    title: label,
     fps,
     columns: width || process.stdout.columns,
     rows: height || process.stdout.rows,
@@ -126,6 +128,15 @@ export async function playYoutube(url, {
   });
   const audioPlayer = audio ? createAudioPlayer() : null;
   const effectiveAudioDelayMs = audioPlayer ? (audioDelayMs ?? audioPlayer.recommendedDelayMs ?? 0) : 0;
+  const metadataPromise = getVideoMetadata(url)
+    .then((metadata) => {
+      renderer.title = metadata.title || label;
+      return metadata;
+    })
+    .catch(() => ({
+      title: label,
+      duration: 0
+    }));
   const mediaStream = await createMediaStream(url, {
     audio: Boolean(audioPlayer)
   });
@@ -157,10 +168,12 @@ export async function playYoutube(url, {
   let cleanedUp = false;
   let holdListener = null;
   let playbackStartMs = null;
+  let audioPrimed = !audioPlayer;
   let nextFrameIndex = 0;
   let frameLoopActive = false;
   let currentResolve = () => {};
   let currentReject = () => {};
+  const startupStartedMs = performance.now();
 
   const cleanup = () => {
     if (cleanedUp) {
@@ -177,11 +190,15 @@ export async function playYoutube(url, {
         process.stdin.off("data", holdListener);
         holdListener = null;
       }
-      process.stdin.setRawMode(Boolean(stdinWasRaw));
-      process.stdin.pause();
+      if (manageInput) {
+        process.stdin.setRawMode(Boolean(stdinWasRaw));
+        process.stdin.pause();
+      }
     }
 
-    renderer.leave();
+    if (manageScreen) {
+      renderer.leave();
+    }
   };
 
   const detachStreams = () => {
@@ -285,8 +302,12 @@ export async function playYoutube(url, {
     try {
       while (!abortRequested && pending.length >= frameSize) {
         if (playbackStartMs === null) {
-          if (audioPlayer && !audioClosed) {
-            break;
+          if (audioPlayer && !audioClosed && !audioPrimed) {
+            const waitedForAudioMs = performance.now() - startupStartedMs;
+
+            if (waitedForAudioMs < AUDIO_STARTUP_TIMEOUT_MS) {
+              break;
+            }
           }
 
           playbackStartMs = performance.now();
@@ -331,12 +352,16 @@ export async function playYoutube(url, {
     }
   };
 
-  renderer.enter();
+  if (manageScreen) {
+    renderer.enter();
+  }
 
   if (process.stdin.isTTY) {
     stdinWasRaw = process.stdin.isRaw;
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
+    if (manageInput) {
+      process.stdin.setRawMode(true);
+      process.stdin.resume();
+    }
     process.stdin.on("data", onKeyPress);
   }
 
@@ -344,6 +369,7 @@ export async function playYoutube(url, {
   process.on("SIGTERM", onSignal);
 
   mediaStream.pipe(ffmpeg.stdin);
+  void metadataPromise;
 
   ffmpeg.stderr.on("data", (chunk) => {
     stderr += chunk.toString("utf8");
@@ -351,6 +377,10 @@ export async function playYoutube(url, {
 
   if (audioPlayer) {
     ffmpeg.stdio[3].on("data", () => {
+      if (!audioPrimed) {
+        audioPrimed = true;
+      }
+
       if (playbackStartMs === null) {
         playbackStartMs = performance.now() + effectiveAudioDelayMs;
         queueMicrotask(() => {

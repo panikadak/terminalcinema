@@ -3,11 +3,14 @@ import fsSync from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveYtDlpRelease } from "./yt-dlp-release.js";
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const vendorDir = path.join(rootDir, "vendor");
-const binaryName = process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
+const vendorDir = process.env.TERMINALCINEMA_VENDOR_DIR || path.join(rootDir, "vendor");
+const release = resolveYtDlpRelease();
+const binaryName = release.binaryName;
 const binaryPath = path.join(vendorDir, binaryName);
-const downloadUrl = `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${binaryName}`;
+const downloadUrl = release.downloadUrl;
 
 function download(url, targetPath) {
   return new Promise((resolve, reject) => {
@@ -15,7 +18,7 @@ function download(url, targetPath) {
       url,
       {
         headers: {
-          "user-agent": "terminalcinema-installer/0.1.1"
+          "user-agent": "terminalcinema-installer/0.1.7"
         }
       },
       (response) => {
@@ -55,15 +58,37 @@ function download(url, targetPath) {
   });
 }
 
+async function hasLegacyPythonYtDlp() {
+  try {
+    const handle = await fs.open(binaryPath, "r");
+    const buffer = Buffer.alloc(64);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    await handle.close();
+    return buffer.subarray(0, bytesRead).toString("utf8").startsWith("#!/usr/bin/env python3");
+  } catch {
+    return false;
+  }
+}
+
 async function ensureBinary() {
   await fs.mkdir(vendorDir, { recursive: true });
 
   try {
     await fs.access(binaryPath);
-    return;
+    if (!release.requiresPython && await hasLegacyPythonYtDlp()) {
+      process.stdout.write(`Replacing legacy Python-based yt-dlp at ${binaryPath}\n`);
+    } else {
+      return;
+    }
   } catch {}
 
-  process.stdout.write(`Downloading yt-dlp to ${binaryPath}\n`);
+  if (release.requiresPython) {
+    process.stdout.write(
+      `Installing Python-based yt-dlp fallback for ${process.platform}/${process.arch}. Python ${release.minPythonVersion}+ is required on this platform.\n`
+    );
+  }
+
+  process.stdout.write(`Downloading ${release.downloadName} to ${binaryPath}\n`);
   await download(downloadUrl, binaryPath);
 
   if (process.platform !== "win32") {

@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { CATALOG } from "./catalog.js";
+import { loadFilmByLabel, loadFilmCatalog } from "./film-catalog.js";
 import { playYoutube } from "./player.js";
 
 const DEFAULTS = {
   audio: true,
-  fps: 8,
+  fps: null,
   duration: 0,
   hold: false,
   intro: true,
@@ -14,10 +14,6 @@ const DEFAULTS = {
 };
 
 const PALETTE_MODES = new Set(["video", "c64"]);
-const FILM_MENU = [
-  CATALOG.ethereum,
-  CATALOG.metropolis
-];
 const INTRO_DURATION_MS = 1300;
 const BAES_BANNER = [
   "░▒▓███████▓▒░ ░▒▓██████▓▒░░▒▓████████▓▒░░▒▓███████▓▒░ ",
@@ -51,6 +47,12 @@ const INTRO_COPY = [
   "TERMINAL CINEMA",
   "BROUGHT TO YOU BY BARIO ENTERTAINMENT SYSTEM"
 ];
+const CANVAS_STYLE = "\u001B[40m\u001B[97m";
+const RESET_TO_CANVAS = "\u001B[0m\u001B[40m\u001B[97m";
+const CANVAS_RESET = "\u001B[0m";
+const ENTER_FULLSCREEN = `\u001B[?1049h${CANVAS_STYLE}\u001B[2J\u001B[H\u001B[?25l`;
+const CLEAR_FULLSCREEN = `${CANVAS_STYLE}\u001B[2J\u001B[H\u001B[?25l`;
+const LEAVE_FULLSCREEN = "\u001B[0m\u001B[?25h\u001B[?1049l";
 
 function usage() {
   return [
@@ -64,7 +66,7 @@ function usage() {
     "Options:",
     "  --mute               disable audio playback",
     "  --audio-delay-ms <n> delay video start to match audio startup (default: auto)",
-    "  --fps <number>       target frame rate (default: 8)",
+    "  --fps <number|auto>  target frame rate (default: auto)",
     "  --duration <secs>    stop after N seconds",
     "  --hold               wait for a key before leaving the screen",
     "  --palette <mode>     color mode: video or c64 (default: video)",
@@ -85,6 +87,36 @@ function centerLine(line, width) {
   return `${" ".repeat(Math.floor((width - line.length) / 2))}${line}`;
 }
 
+function safeWrite(output) {
+  if (!process.stdout.writable) {
+    return;
+  }
+
+  try {
+    process.stdout.write(output);
+  } catch (error) {
+    if (error?.code !== "EPIPE") {
+      throw error;
+    }
+  }
+}
+
+function enterFullscreen() {
+  if (!process.stdout.isTTY) {
+    return;
+  }
+
+  safeWrite(ENTER_FULLSCREEN);
+}
+
+function leaveFullscreen() {
+  if (!process.stdout.isTTY) {
+    return;
+  }
+
+  safeWrite(LEAVE_FULLSCREEN);
+}
+
 function renderIntroFrame({ waitForKey = false } = {}) {
   const columns = Math.max(process.stdout.columns || 80, 40);
   const rows = Math.max(process.stdout.rows || 24, 12);
@@ -98,11 +130,11 @@ function renderIntroFrame({ waitForKey = false } = {}) {
   ];
   const topPadding = Math.max(Math.floor((rows - content.length) / 2), 0);
   const lines = [
-    "\u001B[?1049h\u001B[2J\u001B[H\u001B[?25l",
+    CLEAR_FULLSCREEN,
     "\n".repeat(topPadding),
     "\u001B[38;2;255;184;77m",
     ...INTRO_BANNER.map((line) => centerLine(line, columns)),
-    "\u001B[0m",
+    RESET_TO_CANVAS,
     "",
     "\u001B[38;2;255;255;255m",
     centerLine(copy[0], columns),
@@ -110,35 +142,35 @@ function renderIntroFrame({ waitForKey = false } = {}) {
     centerLine(copy[1], columns),
     waitForKey ? "\u001B[38;2;255;184;77m" : "",
     waitForKey ? centerLine(copy[3], columns) : "",
-    "\u001B[0m"
+    RESET_TO_CANVAS
   ];
 
   return lines.join("\n");
 }
 
-function buildFilmMenuFrame(selectedIndex) {
+function buildFilmMenuFrame(selectedIndex, films) {
   const columns = Math.max(process.stdout.columns || 80, 40);
   const rows = Math.max(process.stdout.rows || 24, 12);
   const lines = [
-    "\u001B[?1049h\u001B[2J\u001B[H\u001B[?25l",
+    CLEAR_FULLSCREEN,
     "\u001B[38;2;255;184;77m",
     centerLine("TERMINAL CINEMA", columns),
-    "\u001B[0m",
+    RESET_TO_CANVAS,
     "",
     "\u001B[38;2;255;255;255m",
     centerLine("SELECT A FILM", columns),
-    "\u001B[0m",
+    RESET_TO_CANVAS,
     "",
-    ...FILM_MENU.map((clip, index) => {
+    ...films.map((clip, index) => {
       const selected = selectedIndex === index;
       const prefix = selected ? ">" : " ";
       const color = selected ? "\u001B[38;2;255;184;77m" : "\u001B[38;2;130;214;255m";
-      return `${color}${centerLine(`${prefix} ${index + 1}. ${clip.title}`, columns)}\u001B[0m`;
+      return `${color}${centerLine(`${prefix} ${index + 1}. ${clip.title}`, columns)}${RESET_TO_CANVAS}`;
     }),
     "",
     "\u001B[38;2;160;160;160m",
-    centerLine("press 1-2, up/down + enter, or q to quit", columns),
-    "\u001B[0m"
+    centerLine(`press 1-${Math.min(films.length, 9)}, up/down + enter, or q to quit`, columns),
+    RESET_TO_CANVAS
   ];
   const topPadding = Math.max(Math.floor((rows - lines.length) / 2), 0);
 
@@ -147,6 +179,57 @@ function buildFilmMenuFrame(selectedIndex) {
     "\n".repeat(topPadding),
     ...lines.slice(1)
   ].join("\n");
+}
+
+function buildLoadingFrame(title, detailLines = [], footer = "") {
+  const columns = Math.max(process.stdout.columns || 80, 40);
+  const rows = Math.max(process.stdout.rows || 24, 12);
+  const body = [
+    "",
+    "░▒▓███████▓▒░",
+    "",
+    title.toUpperCase(),
+    ...detailLines,
+    "",
+    footer || "please wait"
+  ];
+  const topPadding = Math.max(Math.floor((rows - body.length) / 2), 0);
+  const lines = [
+    CLEAR_FULLSCREEN,
+    "\n".repeat(topPadding),
+    "\u001B[38;2;255;184;77m",
+    centerLine(body[1], columns),
+    RESET_TO_CANVAS,
+    "",
+    "\u001B[38;2;255;255;255m",
+    centerLine(body[3], columns),
+    RESET_TO_CANVAS,
+    ...detailLines.map((line) => `\u001B[38;2;130;214;255m${centerLine(line, columns)}${RESET_TO_CANVAS}`),
+    "",
+    `\u001B[38;2;160;160;160m${centerLine(footer || "please wait", columns)}${RESET_TO_CANVAS}`
+  ];
+
+  return lines.join("\n");
+}
+
+function showLoadingScreen(title, detailLines = [], footer = "") {
+  if (!process.stdout.isTTY) {
+    return;
+  }
+
+  safeWrite(buildLoadingFrame(title, detailLines, footer));
+}
+
+function showBlankScreen() {
+  if (!process.stdout.isTTY) {
+    return;
+  }
+
+  safeWrite(CLEAR_FULLSCREEN);
+}
+
+export function formatCanvasTextBlock(text) {
+  return `${CANVAS_STYLE}${text}${CANVAS_RESET}`;
 }
 
 function isEnterKey(chunk) {
@@ -162,9 +245,9 @@ function isArrowDown(chunk) {
   return chunk.toString("utf8") === "\u001B[B";
 }
 
-function promptFilmSelection() {
+function promptFilmSelection(films, { manageInput = true } = {}) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    return Promise.resolve(FILM_MENU[0]);
+    return Promise.resolve(films[0]);
   }
 
   return new Promise((resolve) => {
@@ -173,17 +256,19 @@ function promptFilmSelection() {
 
     const cleanup = () => {
       process.stdin.off("data", onData);
-      process.stdin.setRawMode(Boolean(stdinWasRaw));
-      process.stdin.pause();
-      process.stdout.write("\u001B[0m\u001B[?25h\u001B[?1049l");
+      if (manageInput) {
+        process.stdin.setRawMode(Boolean(stdinWasRaw));
+        process.stdin.pause();
+      }
+      safeWrite(RESET_TO_CANVAS);
     };
 
     const redraw = () => {
-      process.stdout.write(buildFilmMenuFrame(selectedIndex));
+      process.stdout.write(buildFilmMenuFrame(selectedIndex, films));
     };
 
     const choose = () => {
-      const clip = FILM_MENU[selectedIndex];
+      const clip = films[selectedIndex];
       cleanup();
       resolve(clip);
     };
@@ -197,8 +282,9 @@ function promptFilmSelection() {
         return;
       }
 
-      if (text === "1" || text === "2") {
-        selectedIndex = Number(text) - 1;
+      const numberKey = Number(text);
+      if (text.length === 1 && Number.isInteger(numberKey) && numberKey >= 1 && numberKey <= Math.min(films.length, 9)) {
+        selectedIndex = numberKey - 1;
         choose();
         return;
       }
@@ -209,25 +295,27 @@ function promptFilmSelection() {
       }
 
       if (isArrowUp(chunk)) {
-        selectedIndex = (selectedIndex + FILM_MENU.length - 1) % FILM_MENU.length;
+        selectedIndex = (selectedIndex + films.length - 1) % films.length;
         redraw();
         return;
       }
 
       if (isArrowDown(chunk)) {
-        selectedIndex = (selectedIndex + 1) % FILM_MENU.length;
+        selectedIndex = (selectedIndex + 1) % films.length;
         redraw();
       }
     };
 
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
+    if (manageInput) {
+      process.stdin.setRawMode(true);
+      process.stdin.resume();
+    }
     process.stdin.on("data", onData);
     redraw();
   });
 }
 
-function waitForKeyPress() {
+function waitForKeyPress({ manageInput = true } = {}) {
   if (!process.stdin.isTTY) {
     return Promise.resolve();
   }
@@ -236,21 +324,25 @@ function waitForKeyPress() {
     const stdinWasRaw = process.stdin.isRaw;
     const cleanup = () => {
       process.stdin.off("data", onData);
-      process.stdin.setRawMode(Boolean(stdinWasRaw));
-      process.stdin.pause();
+      if (manageInput) {
+        process.stdin.setRawMode(Boolean(stdinWasRaw));
+        process.stdin.pause();
+      }
     };
     const onData = () => {
       cleanup();
       resolve();
     };
 
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
+    if (manageInput) {
+      process.stdin.setRawMode(true);
+      process.stdin.resume();
+    }
     process.stdin.once("data", onData);
   });
 }
 
-async function showIntro(options, { waitForKey = false } = {}) {
+async function showIntro(options, { waitForKey = false, manageInput = true } = {}) {
   if (!options.intro || !process.stdout.isTTY) {
     return;
   }
@@ -259,12 +351,12 @@ async function showIntro(options, { waitForKey = false } = {}) {
 
   try {
     if (waitForKey) {
-      await waitForKeyPress();
+      await waitForKeyPress({ manageInput });
     } else {
       await delay(INTRO_DURATION_MS);
     }
   } finally {
-    process.stdout.write("\u001B[0m\u001B[?25h\u001B[?1049l");
+    safeWrite(RESET_TO_CANVAS);
   }
 }
 
@@ -286,6 +378,40 @@ function parseNumber(input, label) {
   }
 
   return value;
+}
+
+function parseFpsValue(input) {
+  const value = String(input).toLowerCase();
+
+  if (value === "auto") {
+    return null;
+  }
+
+  return parseNumber(input, "--fps");
+}
+
+function resolvePlaybackFps(options) {
+  if (typeof options.fps === "number") {
+    return options.fps;
+  }
+
+  const columns = options.width || process.stdout.columns || 80;
+  const rows = options.height || process.stdout.rows || 24;
+  const area = columns * rows;
+
+  if (area <= 2200) {
+    return 16;
+  }
+
+  if (area <= 3200) {
+    return 12;
+  }
+
+  if (area <= 4500) {
+    return 10;
+  }
+
+  return 8;
 }
 
 function parseNonNegativeNumber(input, label) {
@@ -327,7 +453,7 @@ function parseArgs(argv) {
         options.audio = false;
         break;
       case "--fps":
-        options.fps = parseNumber(inline ?? readValue(argv, index, flag), flag);
+        options.fps = parseFpsValue(inline ?? readValue(argv, index, flag));
         if (inline === undefined) {
           index += 1;
         }
@@ -392,58 +518,125 @@ function parseArgs(argv) {
 export async function main(argv = process.argv.slice(2)) {
   const { positional, options } = parseArgs(argv);
   const command = positional[0];
+  const useFullscreen = process.stdout.isTTY && !options.help;
+  const useManagedInput = useFullscreen && process.stdin.isTTY;
+  const stdinWasRaw = useManagedInput ? process.stdin.isRaw : false;
+  const playbackOptions = {
+    ...options,
+    fps: resolvePlaybackFps(options)
+  };
 
   if (options.help) {
-    process.stdout.write(`${usage()}\n`);
+    process.stdout.write(`${formatCanvasTextBlock(`${usage()}\n`)}`);
     return;
   }
 
-  if (options.introOnly) {
-    await showIntro(options, {
-      waitForKey: true
-    });
-    return;
-  }
+  try {
+    if (useFullscreen) {
+      enterFullscreen();
+    }
 
-  if (!command) {
-    await showIntro(options);
-    const clip = await promptFilmSelection();
-    if (!clip) {
+    if (useManagedInput) {
+      process.stdin.setRawMode(true);
+      process.stdin.resume();
+    }
+
+    if (options.introOnly) {
+      await showIntro(options, {
+        waitForKey: true,
+        manageInput: !useManagedInput
+      });
       return;
     }
 
-    await playYoutube(clip.url, {
-      ...options,
-      intro: false,
-      label: clip.title
-    });
-    return;
-  }
+    if (!command) {
+      await showIntro(options, {
+        manageInput: !useManagedInput
+      });
+      showBlankScreen();
+      const films = await loadFilmCatalog();
+      const clip = await promptFilmSelection(films, {
+        manageInput: !useManagedInput
+      });
+      if (!clip) {
+        return;
+      }
 
-  if (command === "ethereum" || command === "metropolis") {
-    const clip = CATALOG[command];
-    await showIntro(options);
-    await playYoutube(clip.url, {
-      ...options,
-      label: clip.title
-    });
-    return;
-  }
-
-  if (command === "play") {
-    const url = positional[1];
-
-    if (!url) {
-      throw new Error("`play` needs a YouTube URL.");
+      showLoadingScreen(
+        "Preparing Playback",
+        [clip.title],
+        "starting the projector"
+      );
+      await playYoutube(clip.url, {
+        ...playbackOptions,
+        intro: false,
+        label: clip.title,
+        manageScreen: false,
+        manageInput: !useManagedInput
+      });
+      return;
     }
 
-    await showIntro(options);
-    await playYoutube(url, {
-      ...options,
-      label: url
-    });
-    return;
-  }
+    if (command === "play") {
+      const url = positional[1];
 
-  throw new Error(`Unknown command: ${command}\n\n${usage()}`);
+      if (!url) {
+        throw new Error("`play` needs a YouTube URL.");
+      }
+
+      await showIntro(options, {
+        manageInput: !useManagedInput
+      });
+      showLoadingScreen(
+        "Preparing Playback",
+        [url],
+        "starting the projector"
+      );
+      await playYoutube(url, {
+        ...playbackOptions,
+        label: url,
+        manageScreen: false,
+        manageInput: !useManagedInput
+      });
+      return;
+    }
+
+    if (useFullscreen) {
+      showLoadingScreen(
+        "Looking Up Film",
+        [command],
+        "checking the live BAES catalog"
+      );
+    }
+
+    const clip = await loadFilmByLabel(command);
+    if (clip) {
+      await showIntro(options, {
+        manageInput: !useManagedInput
+      });
+      showLoadingScreen(
+        "Preparing Playback",
+        [clip.title],
+        "starting the projector"
+      );
+      await playYoutube(clip.url, {
+        ...playbackOptions,
+        label: clip.title,
+        manageScreen: false,
+        manageInput: !useManagedInput
+      });
+      return;
+    }
+
+    throw new Error(`Unknown command: ${command}\n\n${usage()}`);
+  } finally {
+    if (useManagedInput) {
+      process.stdin.setRawMode(Boolean(stdinWasRaw));
+      process.stdin.pause();
+    }
+
+    if (useFullscreen) {
+      leaveFullscreen();
+    }
+  }
 }
