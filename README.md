@@ -49,6 +49,24 @@ You can also play a public YouTube URL directly:
 npx terminalcinema play <youtube-url>
 ```
 
+## Custom Catalog
+
+By default, Terminal Cinema uses the hosted BAES film catalog. Forks and local installs can point the CLI at their own Supabase project instead.
+
+1. Create a Supabase project.
+2. Run `supabase/terminalcinema_films.sql` in the Supabase SQL editor.
+3. Set the environment variables from `.env.example` with your project URL and publishable public key.
+4. Add, remove, disable, or reorder rows in `terminalcinema_films`.
+
+```bash
+export TERMINALCINEMA_SUPABASE_URL="https://your-project.supabase.co"
+export TERMINALCINEMA_SUPABASE_PUBLIC_KEY="your-publishable-key"
+export TERMINALCINEMA_SUPABASE_TABLE="terminalcinema_films"
+npx terminalcinema
+```
+
+The table is read-only for anonymous clients and only returns rows where `enabled = true`. If your Supabase catalog is unreachable, Terminal Cinema falls back to the built-in film list bundled with the package.
+
 ## Options
 
 ```bash
