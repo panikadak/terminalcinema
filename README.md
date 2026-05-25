@@ -2,15 +2,27 @@
 
 ![Terminal Cinema](https://terminalcinema.baes.so/assets/og.png)
 
-Terminal Cinema turns your terminal into a tiny BAES theater.
+Terminal Cinema is an open-source Node.js CLI that turns your terminal into a tiny BAES theater.
 
-Run one command, pick a film from a live catalog, and watch the video stream as a colorful PETSCII-style terminal mosaic with audio.
+Run one command, pick a film from a live catalog, and watch a YouTube video stream as a colorful PETSCII-style terminal mosaic with audio. It is a command-line video player, ASCII cinema app, and customizable Supabase-powered film catalog in one npm package.
 
 ```bash
 npx terminalcinema
 ```
 
 No app store. No browser tab. No setup screen. Just a terminal, a film list, and moving ASCII light.
+
+## What Is It?
+
+Terminal Cinema is a CLI for watching public YouTube films directly inside a terminal. It uses `yt-dlp` and `ffmpeg` to stream video, renders frames as PETSCII-style text art, and can read its film menu from the hosted BAES catalog or your own Supabase table.
+
+Use it as:
+
+- a terminal video player
+- an ASCII/PETSCII YouTube player
+- a command-line cinema experiment
+- a forkable CLI app with a custom Supabase film catalog
+- a BAES-themed npm package for terminal entertainment
 
 ## Features
 

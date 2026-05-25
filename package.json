@@ -1,7 +1,7 @@
 {
   "name": "terminalcinema",
   "version": "0.1.7",
-  "description": "Stream BAES cinema into your terminal as a PETSCII-style YouTube experience.",
+  "description": "Open-source Node.js CLI for watching YouTube films in your terminal as PETSCII-style ASCII cinema with a Supabase catalog.",
   "type": "module",
   "bin": {
     "terminalcinema": "./bin/terminalcinema.js"
@@ -27,10 +27,31 @@
   "keywords": [
     "terminalcinema",
     "terminal",
+    "terminal-app",
+    "terminal-video",
+    "terminal-player",
+    "command-line",
+    "command-line-tool",
+    "node-cli",
     "petscii",
+    "ascii",
+    "ascii-art",
+    "ascii-video",
+    "cli",
     "youtube",
-    "cli"
+    "youtube-player",
+    "video-player",
+    "supabase",
+    "baes"
   ],
+  "homepage": "https://terminalcinema.baes.so",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panikadak/terminalcinema.git"
+  },
+  "bugs": {
+    "url": "https://github.com/panikadak/terminalcinema/issues"
+  },
   "license": "MIT",
   "dependencies": {
     "ffmpeg-static": "5.3.0"
