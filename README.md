@@ -1,73 +1,107 @@
 # Terminal Cinema
 
-Terminal Cinema turns your terminal into a tiny theater.
+![Terminal Cinema](https://terminalcinema.baes.so/assets/og.png)
 
-Run one command, pick a film, and watch it stream as a colorful PETSCII-style mosaic with sound. No app store, no browser tab, no setup flow. Just a terminal, a film list, and the glow of ASCII frames.
+Terminal Cinema turns your terminal into a tiny BAES theater.
+
+Run one command, pick a film from a live catalog, and watch the video stream as a colorful PETSCII-style terminal mosaic with audio.
 
 ```bash
 npx terminalcinema
 ```
+
+No app store. No browser tab. No setup screen. Just a terminal, a film list, and moving ASCII light.
+
+## Features
+
+- Live BAES film catalog powered by Supabase
+- Built-in fallback catalog when the hosted catalog is unreachable
+- Custom Supabase catalog support for forks and local installs
+- Interactive full-screen film selector
+- Direct film slug playback
+- Direct public YouTube URL playback
+- PETSCII-style quadrant rendering
+- Video-sampled color mode and C64-inspired palette mode
+- Truecolor terminal output with ANSI-256 fallback
+- Audio playback when a local audio backend is available
+- Auto frame-rate selection based on terminal size
+- Manual FPS, duration, width, height, palette, intro, and status controls
+- Platform-aware `yt-dlp` download during install
+
+## Quick Start
+
+```bash
+npx terminalcinema
+```
+
+Terminal Cinema opens with the `$BAES` startup splash and then shows the film selector. Choose a film with number keys, arrow keys, or enter.
 
 ## By Bario Entertainment System
 
 Terminal Cinema is brought to you by Bario Entertainment System.
 
-Bario Entertainment System is the onchain entertainment layer of Base: a culture and product ecosystem for players, creators, collectors, games, digital cartridges, AI experiments, and community-owned worlds. BAES keeps exploring what entertainment can become when it is built in public, owned by its participants, and shared across the internet.
+BAES contract: `0xa9F6d9EcA1F803854A13CECad0f21d43e007DB07`
 
-Terminal Cinema is one of those experiments: classic and culture-defining films reimagined for the command line. The terminal becomes the theater.
+Bario Entertainment System is the onchain entertainment layer of Base: a culture and product ecosystem for players, creators, collectors, games, digital cartridges, AI experiments, and community-owned worlds. BAES explores what entertainment can become when it is built in public, owned by its participants, and shared across the internet.
 
-## How It Works
+Terminal Cinema is one of those experiments: classic and culture-defining films reimagined for the command line.
 
-Open Terminal and run:
+## Commands
+
+Open the interactive selector:
 
 ```bash
 npx terminalcinema
 ```
 
-You will see the `$BAES` intro, then a film selector. Use the number keys or arrow keys to choose a film. Terminal Cinema pulls from the live BAES film catalog, with a small built-in fallback list if the catalog is temporarily unreachable.
-
-## Controls
-
-- `1-9` selects a film from the menu
-- `up/down` moves through the menu
-- `enter` starts the selected film
-- `q` quits
-- `Ctrl+C` quits
-
-## Direct Play
-
-If you already know the film slug, you can jump straight in:
+Play a film by slug:
 
 ```bash
 npx terminalcinema ethereum
 npx terminalcinema metropolis
+npx terminalcinema plan-9-from-outer-space-1959
 ```
 
-You can also play a public YouTube URL directly:
+Play a public YouTube URL directly:
 
 ```bash
-npx terminalcinema play <youtube-url>
+npx terminalcinema play "https://www.youtube.com/watch?v=T4QiSilstV0"
 ```
 
-## Custom Catalog
-
-By default, Terminal Cinema uses the hosted BAES film catalog. Forks and local installs can point the CLI at their own Supabase project instead.
-
-1. Create a Supabase project.
-2. Run `supabase/terminalcinema_films.sql` in the Supabase SQL editor.
-3. Set the environment variables from `.env.example` with your project URL and publishable public key.
-4. Add, remove, disable, or reorder rows in `terminalcinema_films`.
+Show help:
 
 ```bash
-export TERMINALCINEMA_SUPABASE_URL="https://your-project.supabase.co"
-export TERMINALCINEMA_SUPABASE_PUBLIC_KEY="your-publishable-key"
-export TERMINALCINEMA_SUPABASE_TABLE="terminalcinema_films"
-npx terminalcinema
+npx terminalcinema --help
 ```
 
-The table is read-only for anonymous clients and only returns rows where `enabled = true`. If your Supabase catalog is unreachable, Terminal Cinema falls back to the built-in film list bundled with the package.
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `1-9` | Select a visible film from the menu |
+| `up` / `down` | Move through the film menu |
+| `enter` | Start the selected film |
+| `q` | Quit the menu or playback |
+| `Ctrl+C` | Quit |
 
 ## Options
+
+| Option | Description |
+| --- | --- |
+| `--mute` | Disable audio playback |
+| `--audio-delay-ms <n>` | Delay video start to match audio startup |
+| `--fps <number\|auto>` | Set a fixed frame rate, or use auto sizing |
+| `--duration <secs>` | Stop playback after a fixed number of seconds |
+| `--hold` | Keep the final frame on screen until a keypress |
+| `--palette <video\|c64>` | Use video-sampled colors or a C64-inspired palette |
+| `--width <cols>` | Force render width in terminal columns |
+| `--height <rows>` | Force render height in terminal rows |
+| `--no-status` | Hide the bottom playback status bar |
+| `--no-intro` | Skip the `$BAES` startup splash |
+| `--intro-only` | Show the startup splash and exit |
+| `--help` | Show command help |
+
+Examples:
 
 ```bash
 npx terminalcinema --mute
@@ -75,17 +109,105 @@ npx terminalcinema --fps auto
 npx terminalcinema --fps 16
 npx terminalcinema --palette c64
 npx terminalcinema --duration 45 --hold
+npx terminalcinema ethereum --width 100 --height 36 --no-status
 ```
 
-- `--mute` disables audio
-- `--fps <number|auto>` changes the frame rate. `auto` picks a higher default on smaller terminals and backs off on larger ones
-- `--palette <video|c64>` switches the color style
-- `--duration <secs>` stops after a fixed number of seconds
-- `--hold` keeps the final frame on screen until a keypress
-- `--no-intro` skips the `$BAES` intro
+## Film Catalog
 
-## Notes
+By default, Terminal Cinema reads from the hosted BAES Supabase catalog. The CLI requests enabled films from `terminalcinema_films`, sorts them by `position` and `name`, and displays them in the selector.
 
-The first run may download the small playback tools Terminal Cinema needs. On mainstream macOS, Windows, and Linux desktops, Terminal Cinema fetches a native `yt-dlp` binary automatically, so Python is not required.
+Each catalog row uses this shape:
 
-If you are on an uncommon platform that does not have a native `yt-dlp` release, Terminal Cinema falls back to the Python-based `yt-dlp` build, which needs Python 3.10+.
+| Column | Purpose |
+| --- | --- |
+| `slug` | Command-friendly film id, such as `metropolis` |
+| `name` | Human-readable title shown in the menu |
+| `url` | Public YouTube URL |
+| `position` | Sort order |
+| `enabled` | Whether anonymous catalog reads should include the film |
+
+If the live catalog times out, returns invalid data, has no enabled films, or cannot be reached, Terminal Cinema uses the built-in fallback list bundled with the package.
+
+## Custom Supabase Catalog
+
+Forks and local installs can point Terminal Cinema at their own Supabase project without changing the player code.
+
+1. Create a Supabase project.
+2. Run `supabase/terminalcinema_films.sql` in the Supabase SQL editor.
+3. Set the environment variables from `.env.example`.
+4. Add, remove, disable, or reorder rows in `terminalcinema_films`.
+5. Run `npx terminalcinema`.
+
+```bash
+export TERMINALCINEMA_SUPABASE_URL="https://your-project.supabase.co"
+export TERMINALCINEMA_SUPABASE_PUBLIC_KEY="your-publishable-key"
+export TERMINALCINEMA_SUPABASE_TABLE="terminalcinema_films"
+
+npx terminalcinema
+```
+
+The SQL file creates the table, enables row-level security, grants anonymous read access, and adds a public read policy that only exposes rows where `enabled = true`.
+
+Terminal Cinema does not auto-load `.env` files. Export the variables in your shell, inject them through your process manager, or edit `src/supabase-config.js` in your fork if you want your fork to ship with a different default catalog.
+
+## Environment Variables
+
+| Variable | Description |
+| --- | --- |
+| `TERMINALCINEMA_SUPABASE_URL` | Supabase project URL for a custom catalog |
+| `TERMINALCINEMA_SUPABASE_PUBLIC_KEY` | Publishable Supabase anon/public key |
+| `TERMINALCINEMA_SUPABASE_TABLE` | Catalog table name, default `terminalcinema_films` |
+| `TERMINALCINEMA_VENDOR_DIR` | Install-time override for where `yt-dlp` is downloaded |
+| `FFMPEG_PATH` | Runtime override for the ffmpeg binary |
+| `FFPLAY_PATH` | Runtime override for the ffplay audio backend |
+
+## Installation Notes
+
+Terminal Cinema requires Node.js `18.12` or newer and a real TTY terminal for playback.
+
+On install, the package downloads the right `yt-dlp` binary for the current platform:
+
+- macOS: `yt-dlp_macos`
+- Windows: `yt-dlp.exe`
+- Linux x64 and arm64: glibc or musl builds when available
+- Other platforms: Python-based `yt-dlp` fallback, requiring Python 3.10+
+
+Video decoding uses `ffmpeg-static` by default. Audio uses AudioToolbox on macOS when available, otherwise `ffplay` when available. Use `--mute` for silent playback.
+
+## Development
+
+Clone the repo and install dependencies:
+
+```bash
+npm install
+```
+
+Run the local CLI:
+
+```bash
+node bin/terminalcinema.js
+node bin/terminalcinema.js ethereum
+node bin/terminalcinema.js play "https://www.youtube.com/watch?v=T4QiSilstV0"
+```
+
+Check what would be published to npm:
+
+```bash
+npm pack --dry-run
+```
+
+The npm package includes the CLI, source files, `.env.example`, and `supabase/terminalcinema_films.sql`.
+
+## Troubleshooting
+
+If `yt-dlp` is missing, run `npm install` again so the postinstall script can fetch it.
+
+If playback says it needs a real TTY, run Terminal Cinema in an interactive terminal instead of piping it through another process.
+
+If audio is late, try `--audio-delay-ms <n>`. If audio is not needed, use `--mute`.
+
+If your custom Supabase catalog is not showing up, confirm that the env vars are exported in the same shell, the public key is valid, RLS is enabled with the included read policy, and the rows have `enabled = true`.
+
+## License
+
+MIT
