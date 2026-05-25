@@ -9,6 +9,7 @@
   "files": [
     ".env.example",
     "bin",
+    "LICENSE",
     "scripts",
     "src",
     "supabase/terminalcinema_films.sql",

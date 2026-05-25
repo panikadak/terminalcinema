@@ -210,4 +210,4 @@ If your custom Supabase catalog is not showing up, confirm that the env vars are
 
 ## License
 
-MIT
+[MIT](LICENSE)
